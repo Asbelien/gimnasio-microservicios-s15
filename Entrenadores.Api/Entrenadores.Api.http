@@ -1,0 +1,21 @@
+### Llamadas DIRECTAS a Entrenadores.Api (sin pasar por el gateway).
+### Sirven para comprobar que el microservicio también valida el JWT por su cuenta.
+### El token se obtiene con el login de Gimnasio.Api (directo o por el gateway) y se pega abajo.
+@Entrenadores = http://localhost:5056
+# @Entrenadores = https://entrenadores-s15.onrender.com
+@token = PEGA_AQUI_EL_TOKEN
+
+### 401 - Sin token: el microservicio rechaza la petición
+GET {{Entrenadores}}/api/entrenadores
+
+### 200 - Con token
+GET {{Entrenadores}}/api/entrenadores
+Authorization: Bearer {{token}}
+
+### 200 - Entrenador por id
+GET {{Entrenadores}}/api/entrenadores/2
+Authorization: Bearer {{token}}
+
+### 404 - Entrenador inexistente
+GET {{Entrenadores}}/api/entrenadores/99
+Authorization: Bearer {{token}}

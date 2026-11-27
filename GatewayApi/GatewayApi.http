@@ -1,0 +1,244 @@
+### Pruebas por el API Gateway (el cliente solo conoce el puerto del gateway).
+### Antes: crea GimnasioDB con Scripts/GimnasioDB.sql y Scripts/Usuarios.sql, y ejecuta los tres servicios.
+### Usuarios de prueba: se crean con las dos peticiones de "Preparación" y luego el de recepción se promueve
+### a Recepcionista con Scripts/PromoverRecepcionista.sql (el registro público siempre asigna el rol Entrenador).
+### En la nube cambia @Gateway y @Entrenadores por las direcciones públicas (comentadas debajo).
+### En planes gratuitos la primera petición puede tardar ~1 minuto mientras el servicio despierta.
+@Gateway = http://localhost:5000/gateway
+# @Gateway = https://gateway-gimnasio-s15.onrender.com/gateway
+@Entrenadores = http://localhost:5056
+# @Entrenadores = https://entrenadores-s15.onrender.com
+@correoRecepcion = recepcion.prueba@gimnasio.com
+@correoEntrenador = entrenador.prueba@gimnasio.com
+@clave = Prueba2026!
+@tokenRecepcionista = {{loginRecepcionista.response.body.$.token}}
+@tokenEntrenador = {{loginEntrenador.response.body.$.token}}
+
+############ Preparación (solo la primera vez en cada base) ############
+
+### 201 - Registro del usuario de recepción (luego ejecuta Scripts/PromoverRecepcionista.sql)
+POST {{Gateway}}/auth/registro
+Content-Type: application/json
+
+{
+  "correo": "{{correoRecepcion}}",
+  "clave": "{{clave}}"
+}
+
+### 201 - Registro del usuario entrenador (la API le asigna el rol Entrenador)
+POST {{Gateway}}/auth/registro
+Content-Type: application/json
+
+{
+  "correo": "{{correoEntrenador}}",
+  "clave": "{{clave}}"
+}
+
+############ (a) AUTH: login y registro, públicos en el gateway ############
+
+### 200 - Login Recepcionista
+# @name loginRecepcionista
+POST {{Gateway}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correoRecepcion}}",
+  "clave": "{{clave}}"
+}
+
+### 200 - Login Entrenador
+# @name loginEntrenador
+POST {{Gateway}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correoEntrenador}}",
+  "clave": "{{clave}}"
+}
+
+### 409 - Registro con un correo que ya existe (responde la API)
+POST {{Gateway}}/auth/registro
+Content-Type: application/json
+
+{
+  "correo": "{{correoEntrenador}}",
+  "clave": "{{clave}}"
+}
+
+### 401 - Login con clave incorrecta (el gateway reenvía y responde la API, con cuerpo JSON)
+POST {{Gateway}}/auth/login
+Content-Type: application/json
+
+{
+  "correo": "{{correoRecepcion}}",
+  "clave": "ClaveEquivocada1"
+}
+
+### 200 - Perfil: correo y rol leídos del token
+GET {{Gateway}}/auth/perfil
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 401 - Perfil sin token (lo corta el gateway)
+GET {{Gateway}}/auth/perfil
+
+############ (b) GET de Gimnasio.Api: públicos en el gateway (la API sigue exigiendo token) ############
+
+### 200 - Listar socios
+GET {{Gateway}}/socios
+Authorization: Bearer {{tokenEntrenador}}
+
+### 200 - Socio por id
+GET {{Gateway}}/socios/1
+Authorization: Bearer {{tokenEntrenador}}
+
+### 200 - Membresías de un socio (la ruta anidada también pasa por {everything})
+GET {{Gateway}}/socios/1/membresias
+Authorization: Bearer {{tokenEntrenador}}
+
+### 200 - Filtro con query string (el gateway la reenvía tal cual)
+GET {{Gateway}}/membresias?vigente=true
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 401 - Listar socios sin token (el gateway la deja pasar; responde la API)
+GET {{Gateway}}/socios
+
+### 404 - Socio inexistente
+GET {{Gateway}}/socios/999
+Authorization: Bearer {{tokenEntrenador}}
+
+### 404 - Membresía inexistente
+GET {{Gateway}}/membresias/999
+Authorization: Bearer {{tokenEntrenador}}
+
+############ (c) Escritura de Gimnasio.Api: el gateway exige token ############
+
+### 401 - Crear socio sin token (lo corta el gateway: 401 sin cuerpo, no llega a la API)
+POST {{Gateway}}/socios
+Content-Type: application/json
+
+{
+  "dni": "74561234",
+  "nombre": "Rosa Medina",
+  "telefono": "912345678",
+  "email": "rosa@mail.com"
+}
+
+### 401 - Crear socio con el token alterado (la firma no coincide, lo corta el gateway)
+POST {{Gateway}}/socios
+Authorization: Bearer {{tokenEntrenador}}x
+Content-Type: application/json
+
+{
+  "dni": "74561234",
+  "nombre": "Rosa Medina",
+  "telefono": "912345678",
+  "email": "rosa@mail.com"
+}
+
+### 403 - Crear socio con el rol Entrenador (el token es válido y pasa el gateway; la API exige Recepcionista)
+POST {{Gateway}}/socios
+Authorization: Bearer {{tokenEntrenador}}
+Content-Type: application/json
+
+{
+  "dni": "74561234",
+  "nombre": "Rosa Medina",
+  "telefono": "912345678",
+  "email": "rosa@mail.com"
+}
+
+### 201 - Crear socio (Recepcionista)
+# @name nuevoSocio
+POST {{Gateway}}/socios
+Authorization: Bearer {{tokenRecepcionista}}
+Content-Type: application/json
+
+{
+  "dni": "74561234",
+  "nombre": "Rosa Medina",
+  "telefono": "912345678",
+  "email": "rosa@mail.com"
+}
+
+### 204 - Actualizar socio (Recepcionista)
+PUT {{Gateway}}/socios/{{nuevoSocio.response.body.$.id}}
+Authorization: Bearer {{tokenRecepcionista}}
+Content-Type: application/json
+
+{
+  "dni": "74561234",
+  "nombre": "Rosa Medina Paz",
+  "telefono": "999888777",
+  "email": "rosa.medina@mail.com"
+}
+
+### 201 - Crear membresía para el socio nuevo (Recepcionista)
+# @name nuevaMembresia
+POST {{Gateway}}/membresias
+Authorization: Bearer {{tokenRecepcionista}}
+Content-Type: application/json
+
+{
+  "tipoPlan": "Mensual",
+  "precio": 90,
+  "fechaInicio": "2026-12-01",
+  "fechaFin": "2026-12-31",
+  "socioId": {{nuevoSocio.response.body.$.id}}
+}
+
+### 204 - Eliminar la membresía (Recepcionista)
+DELETE {{Gateway}}/membresias/{{nuevaMembresia.response.body.$.id}}
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 204 - Eliminar el socio, ya sin membresías (Recepcionista)
+DELETE {{Gateway}}/socios/{{nuevoSocio.response.body.$.id}}
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 404 - Eliminar socio inexistente (Recepcionista)
+DELETE {{Gateway}}/socios/999
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 403 - Eliminar membresía con el rol Entrenador
+DELETE {{Gateway}}/membresias/1
+Authorization: Bearer {{tokenEntrenador}}
+
+############ (d) Microservicio 2 (Entrenadores.Api): el gateway exige token ############
+
+### 200 - Listar entrenadores
+GET {{Gateway}}/entrenadores
+Authorization: Bearer {{tokenEntrenador}}
+
+### 200 - Entrenador por id
+GET {{Gateway}}/entrenadores/2
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 404 - Entrenador inexistente
+GET {{Gateway}}/entrenadores/99
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 401 - Entrenadores sin token (lo corta el gateway)
+GET {{Gateway}}/entrenadores
+
+### 502 - Detén Entrenadores.Api y ejecuta esta petición: el gateway no puede reenviarla
+### (en tu equipo: Ctrl+C en su terminal; en Render: Settings -> Suspend Web Service, y luego Resume)
+GET {{Gateway}}/entrenadores
+Authorization: Bearer {{tokenRecepcionista}}
+
+### 200 - Con Entrenadores.Api detenido, Gimnasio.Api sigue funcionando por el gateway
+GET {{Gateway}}/socios
+Authorization: Bearer {{tokenRecepcionista}}
+
+############ Otros ############
+
+### 200 - Página de inicio del gateway (lista sus rutas)
+GET {{Gateway}}
+
+### 404 - Ruta que no está en ocelot.json (responde el gateway)
+GET {{Gateway}}/noexiste
+
+### 401 - Llamada DIRECTA a Entrenadores.Api sin token: el microservicio también valida el JWT
+GET {{Entrenadores}}/api/entrenadores
+
+### 200 - Llamada DIRECTA a Entrenadores.Api con token
+GET {{Entrenadores}}/api/entrenadores/1
+Authorization: Bearer {{tokenRecepcionista}}

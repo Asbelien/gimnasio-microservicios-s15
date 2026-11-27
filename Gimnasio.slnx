@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Entrenadores.Api/Entrenadores.Api.csproj" Id="d5b7f6c1-6cae-4c6c-a4bc-d6c4db6ee9b2" />
+  <Project Path="GatewayApi/GatewayApi.csproj" />
+  <Project Path="Gimnasio.Api/Gimnasio.Api.csproj" />
+  <Project Path="Gimnasio.Datos/Gimnasio.Datos.csproj" />
+  <Project Path="Gimnasio.Entidades/Gimnasio.Entidades.csproj" />
+  <Project Path="Gimnasio.Negocio/Gimnasio.Negocio.csproj" />
+</Solution>
